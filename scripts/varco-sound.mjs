@@ -8,6 +8,78 @@
   skills/create/SKILL.md (read by the Claude Code agent).
 */
 
+import { mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, chmodSync } from "node:fs";
+import { homedir, platform } from "node:os";
+import { join } from "node:path";
+
+function configDir() {
+  if (process.env.VARCO_CONFIG_DIR) return process.env.VARCO_CONFIG_DIR;
+  if (platform() === "win32") {
+    return join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "varco-sound-in-cc");
+  }
+  const xdg = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+  return join(xdg, "varco-sound-in-cc");
+}
+
+function configFile() { return join(configDir(), "config.json"); }
+
+function readConfigFile() {
+  const f = configFile();
+  if (!existsSync(f)) return null;
+  try { return JSON.parse(readFileSync(f, "utf8")); }
+  catch { return null; }
+}
+
+function writeConfigFile(obj) {
+  const dir = configDir();
+  mkdirSync(dir, { recursive: true });
+  const f = configFile();
+  writeFileSync(f, JSON.stringify(obj, null, 2));
+  if (platform() !== "win32") {
+    try { chmodSync(f, 0o600); } catch { /* best effort */ }
+  }
+}
+
+function maskKey(key) {
+  if (!key) return "(none)";
+  const tail = key.slice(-4);
+  const head = key.slice(0, 3);
+  const middleLen = Math.max(8, key.length - 7);
+  return `${head}${"*".repeat(middleLen)}${tail}`;
+}
+
+export function resolveKey() {
+  const env = (process.env.VARCO_OPENAPI_KEY || "").trim().replace(/^['"]|['"]$/g, "");
+  if (env) return { key: env, source: "env" };
+  const cfg = readConfigFile();
+  if (cfg && cfg.openapi_key) return { key: cfg.openapi_key.trim(), source: "config-file" };
+  return { key: null, source: "none" };
+}
+
+async function cmdConfigShow() {
+  const { key, source } = resolveKey();
+  process.stdout.write(`source: ${source}\nkey: ${maskKey(key)}\n`);
+  process.exit(0);
+}
+
+async function cmdConfigSet(args) {
+  const key = (args[0] || "").trim();
+  if (!key) {
+    process.stderr.write("Usage: config-set <api-key>\n");
+    process.exit(2);
+  }
+  writeConfigFile({ openapi_key: key, saved_at: new Date().toISOString() });
+  process.stdout.write(`saved\nkey: ${maskKey(key)}\nfile: ${configFile()}\n`);
+  process.exit(0);
+}
+
+async function cmdConfigClear() {
+  const f = configFile();
+  if (existsSync(f)) rmSync(f);
+  process.stdout.write(`cleared\nfile: ${f}\n`);
+  process.exit(0);
+}
+
 const USAGE = `Usage: varco-sound.mjs <subcommand> [args...]
 
 Diagnostic:
@@ -44,7 +116,9 @@ if (sub === "--help" || sub === "-h") {
 }
 
 const handlers = {
-  // populated by later subcommand modules
+  "config-show": cmdConfigShow,
+  "config-set": cmdConfigSet,
+  "config-clear": cmdConfigClear
 };
 
 const handler = handlers[sub];
