@@ -205,7 +205,7 @@ function exitForHttpError(err) {
 
 // ---- HTTP wrapper -------------------------------------------------------
 
-export const BASE_URL = process.env.VARCO_BASE_URL || "https://api.varco.ai";
+export const BASE_URL = process.env.VARCO_BASE_URL || "https://openapi.ai.nc.com";
 
 export class HttpError extends Error {
   constructor(status, body) {
@@ -229,7 +229,7 @@ export async function callEndpoint(path, body, opts = {}) {
     try {
       res = await doFetch(url, {
         method: "POST",
-        headers: { openapi_key: key, "Content-Type": "application/json" },
+        headers: { "OPENAPI_KEY": key, "Content-Type": "application/json" },
         body: JSON.stringify(body)
       });
     } catch (e) {

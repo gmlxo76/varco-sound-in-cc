@@ -1,6 +1,6 @@
 {
   "name": "varco-sound-in-cc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Claude Code plugin that wraps NCSoft VARCO Sound's 6-endpoint REST API as three slash commands with agent-routed dispatch.",
   "license": "Apache-2.0",

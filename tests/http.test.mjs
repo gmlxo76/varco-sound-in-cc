@@ -12,9 +12,9 @@ test("POSTs to base + path with openapi_key header + JSON body", async () => {
     key: "sk_test", fetch: fakeFetch, retryDelayMs: 0
   });
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /api\.varco\.ai\/sound\/varco\/v1\/api\/enhance$/);
+  assert.match(calls[0].url, /openapi\.ai\.nc\.com\/sound\/varco\/v1\/api\/enhance$/);
   assert.equal(calls[0].opts.method, "POST");
-  assert.equal(calls[0].opts.headers.openapi_key, "sk_test");
+  assert.equal(calls[0].opts.headers["OPENAPI_KEY"], "sk_test");
   assert.equal(calls[0].opts.headers["Content-Type"], "application/json");
   assert.deepEqual(JSON.parse(calls[0].opts.body), { source: "BBB=" });
 });

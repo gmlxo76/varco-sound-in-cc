@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file. Format foll
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-05-13 — fix API base URL + header name
+
+### Fixed
+
+- **Base URL** corrected from `https://api.varco.ai` (docs host, returns 301 to /en/error/404) to `https://openapi.ai.nc.com` (actual API host per the VARCO Authentication reference page).
+- **Auth header name** changed from `openapi_key` (lowercase, as listed in each endpoint's per-parameter table) to `OPENAPI_KEY` (uppercase, as shown in the canonical Authentication reference example). HTTP headers are case-insensitive on the wire, but matching the canonical form avoids ambiguity for any picky middleware.
+- Unit test in `tests/http.test.mjs` updated to assert the new base URL and header casing.
+
+### Notes
+
+- Discovered when calling `text2sound` from the live plugin returned an HTML 301 redirect to `/en/error/404` instead of a JSON audio payload — confirmed via direct `curl` probe to `https://openapi.ai.nc.com/sound/varco/v1/api/text2sound` (correct response: JSON array with base64 WAV body).
+- `VARCO_BASE_URL` env var still overrides the default if needed.
+
 ## [0.1.0] - 2026-05-13 — initial release
 
 ### Added
