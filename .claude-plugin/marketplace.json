@@ -1,13 +1,21 @@
 {
   "name": "varco-sound-in-cc",
-  "owner": "gmlxo76",
-  "description": "VARCO Sound API in Claude Code — text → sound + 5 transforms via 3 slash commands",
+  "owner": {
+    "name": "gmlxo76",
+    "url": "https://github.com/gmlxo76"
+  },
+  "metadata": {
+    "description": "Claude Code plugin that wraps NCSoft VARCO Sound's 6-endpoint REST API as three slash commands with agent-routed dispatch.",
+    "version": "0.1.0"
+  },
   "plugins": [
     {
       "name": "varco-sound",
-      "source": ".",
+      "source": "./",
+      "description": "/varco-sound:status, /varco-sound:config, /varco-sound:create — text → sound + 5 transforms (variation / mono2stereo / looping / conversion / enhance) via 3 slash commands.",
       "version": "0.1.0",
-      "description": "/varco-sound:status, /varco-sound:config, /varco-sound:create"
+      "tags": ["varco", "sound", "audio-generation", "claude-code", "ncsoft"],
+      "category": "productivity"
     }
   ]
 }
