@@ -80,6 +80,49 @@ async function cmdConfigClear() {
   process.exit(0);
 }
 
+// ---- HTTP wrapper -------------------------------------------------------
+
+export const BASE_URL = process.env.VARCO_BASE_URL || "https://api.varco.ai";
+
+export class HttpError extends Error {
+  constructor(status, body) {
+    super(`HTTP ${status}: ${body}`);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+export async function callEndpoint(path, body, opts = {}) {
+  const key = opts.key;
+  if (!key) throw new Error("no API key");
+  const doFetch = opts.fetch || globalThis.fetch;
+  const retryDelayMs = opts.retryDelayMs ?? 5000;
+  const url = BASE_URL + path;
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let res;
+    try {
+      res = await doFetch(url, {
+        method: "POST",
+        headers: { openapi_key: key, "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    } catch (e) {
+      if (attempt === 2) throw new HttpError(0, `network: ${e.message}`);
+      await sleep(retryDelayMs);
+      continue;
+    }
+    if (res.status === 500 && attempt === 1) {
+      await sleep(retryDelayMs);
+      continue;
+    }
+    if (!res.ok) throw new HttpError(res.status, await res.text());
+    return await res.json();
+  }
+}
+
 const USAGE = `Usage: varco-sound.mjs <subcommand> [args...]
 
 Diagnostic:
@@ -104,27 +147,32 @@ Exit codes:
   5 server, 6 network, 7 malformed-response.
 `;
 
-const sub = process.argv[2];
-
-if (!sub) {
-  process.stderr.write(USAGE);
-  process.exit(2);
-}
-if (sub === "--help" || sub === "-h") {
-  process.stdout.write(USAGE);
-  process.exit(0);
-}
-
 const handlers = {
   "config-show": cmdConfigShow,
   "config-set": cmdConfigSet,
   "config-clear": cmdConfigClear
 };
 
-const handler = handlers[sub];
-if (!handler) {
-  process.stderr.write(`unknown subcommand: ${sub}\n${USAGE}`);
-  process.exit(2);
-}
+// ---- Entry point (only when run as `node varco-sound.mjs ...`) ----------
 
-await handler(process.argv.slice(3));
+import { pathToFileURL } from "node:url";
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isMain) {
+  const sub = process.argv[2];
+  if (!sub) {
+    process.stderr.write(USAGE);
+    process.exit(2);
+  }
+  if (sub === "--help" || sub === "-h") {
+    process.stdout.write(USAGE);
+    process.exit(0);
+  }
+  const handler = handlers[sub];
+  if (!handler) {
+    process.stderr.write(`unknown subcommand: ${sub}\n${USAGE}`);
+    process.exit(2);
+  }
+  await handler(process.argv.slice(3));
+}
