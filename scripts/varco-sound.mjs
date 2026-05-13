@@ -10,7 +10,7 @@
 
 import { mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, chmodSync } from "node:fs";
 import { homedir, platform } from "node:os";
-import { join } from "node:path";
+import { join, dirname, basename, extname, resolve as pathResolve } from "node:path";
 
 function configDir() {
   if (process.env.VARCO_CONFIG_DIR) return process.env.VARCO_CONFIG_DIR;
@@ -78,6 +78,57 @@ async function cmdConfigClear() {
   if (existsSync(f)) rmSync(f);
   process.stdout.write(`cleared\nfile: ${f}\n`);
   process.exit(0);
+}
+
+// ---- Audio I/O ----------------------------------------------------------
+
+export function readAudioAsBase64(path) {
+  return readFileSync(path).toString("base64");
+}
+
+export function saveAudio(b64, outPath) {
+  if (!b64) throw new Error("missing audio in response");
+  mkdirSync(dirname(outPath), { recursive: true });
+  writeFileSync(outPath, Buffer.from(b64, "base64"));
+}
+
+export function pathToAbs(p) { return pathResolve(p); }
+
+// ---- Output filename resolution -----------------------------------------
+
+function defaultOutputPath(index = 0) {
+  const ts = new Date().toISOString().replace(/[:.]/g, "-");
+  return join(".", "varco-sounds", `${ts}-${index + 1}.wav`);
+}
+
+export function resolveOutputPath(p, ctx) {
+  if (!p) return defaultOutputPath((ctx && ctx.index) || 0);
+  if (!existsSync(p)) return p;
+  const dir = dirname(p);
+  const ext = extname(p);
+  const stem = basename(p, ext);
+  for (let v = 2; v < 1000; v++) {
+    const cand = join(dir, `${stem}-v${v}${ext}`);
+    if (!existsSync(cand)) return cand;
+  }
+  throw new Error("too many filename collisions");
+}
+
+export function resolveOutputPathSeries(base, count) {
+  if (count <= 1) {
+    return [resolveOutputPath(base)];
+  }
+  if (!base) {
+    const paths = [];
+    for (let i = 0; i < count; i++) paths.push(defaultOutputPath(i));
+    return paths;
+  }
+  const dir = dirname(base);
+  const ext = extname(base) || ".wav";
+  const stem = basename(base, ext);
+  return Array.from({ length: count }, (_, i) =>
+    resolveOutputPath(join(dir, `${stem}_${i + 1}${ext}`))
+  );
 }
 
 // ---- HTTP wrapper -------------------------------------------------------
