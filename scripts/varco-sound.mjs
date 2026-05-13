@@ -80,6 +80,32 @@ async function cmdConfigClear() {
   process.exit(0);
 }
 
+// ---- status -------------------------------------------------------------
+
+import { fileURLToPath } from "node:url";
+
+function pluginVersion() {
+  try {
+    const pkgPath = fileURLToPath(new URL("../package.json", import.meta.url));
+    return JSON.parse(readFileSync(pkgPath, "utf8")).version;
+  } catch {
+    return "0.0.0";
+  }
+}
+
+async function cmdStatus() {
+  const { key, source } = resolveKey();
+  const lines = [
+    `Node:           ${process.version} / ${process.platform} ${process.arch}`,
+    `Plugin:         varco-sound-in-cc@${pluginVersion()}`,
+    `API key source: ${source}`,
+    `Key (masked):   ${maskKey(key)}`,
+    `Ready:          ${key ? "yes" : "no"}`
+  ];
+  process.stdout.write(lines.join("\n") + "\n");
+  process.exit(0);
+}
+
 // ---- Audio I/O ----------------------------------------------------------
 
 export function readAudioAsBase64(path) {
@@ -199,6 +225,7 @@ Exit codes:
 `;
 
 const handlers = {
+  "status": cmdStatus,
   "config-show": cmdConfigShow,
   "config-set": cmdConfigSet,
   "config-clear": cmdConfigClear

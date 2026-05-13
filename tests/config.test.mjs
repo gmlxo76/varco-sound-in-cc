@@ -70,3 +70,21 @@ test("env whitespace and quotes trimmed", () => {
   const r = run(["config-show"], { VARCO_OPENAPI_KEY: '  "sk_xxxxxxxxxxxxabcd"  ' });
   assert.match(r.stdout, /sk_\*+abcd/);
 });
+
+test("status reports Node + plugin + key + readiness (env)", () => {
+  const r = run(["status"], { VARCO_OPENAPI_KEY: "sk_xxxxxxxxxxxxxxxxabcd" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /Node:/);
+  assert.match(r.stdout, /Plugin:\s*varco-sound-in-cc@/);
+  assert.match(r.stdout, /API key source:\s*env/);
+  assert.match(r.stdout, /Key \(masked\):\s*sk_\*+abcd/);
+  assert.match(r.stdout, /Ready:\s*yes/);
+});
+
+test("status reports Ready: no when no key", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "varco-cfg-"));
+  const r = run(["status"], { VARCO_CONFIG_DIR: tmp, VARCO_OPENAPI_KEY: "" });
+  rmSync(tmp, { recursive: true });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /Ready:\s*no/);
+});
