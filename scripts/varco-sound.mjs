@@ -119,6 +119,103 @@ export function saveAudio(b64, outPath) {
 
 export function pathToAbs(p) { return pathResolve(p); }
 
+// ---- Trim trailing silence ----------------------------------------------
+
+export class UnsupportedFormatError extends Error {}
+
+export function trimTrailingSilence(buf, opts = {}) {
+  const thresholdDb = opts.thresholdDb ?? -60;
+  const tailMs = opts.tailMs ?? 50;
+
+  if (buf.length < 44) return buf; // smaller than a WAV header — silent no-op
+
+  // Validate WAV header (PCM 16-bit, channels and sample rate from header)
+  if (buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") {
+    throw new UnsupportedFormatError("not a RIFF/WAVE file");
+  }
+  // fmt chunk should be at offset 12, "fmt "
+  if (buf.toString("ascii", 12, 16) !== "fmt ") {
+    throw new UnsupportedFormatError("fmt chunk not at offset 12 (non-canonical WAV layout)");
+  }
+  const audioFormat = buf.readUInt16LE(20);
+  const numChannels = buf.readUInt16LE(22);
+  const sampleRate = buf.readUInt32LE(24);
+  const bitsPerSample = buf.readUInt16LE(34);
+  if (audioFormat !== 1) throw new UnsupportedFormatError(`audio format ${audioFormat} (PCM only)`);
+  if (bitsPerSample !== 16) throw new UnsupportedFormatError(`${bitsPerSample}-bit (16-bit only in v0.2.x)`);
+  if (numChannels !== 1) throw new UnsupportedFormatError(`${numChannels}-channel (mono only in v0.2.x)`);
+
+  // data chunk should be at offset 36, "data" + 4-byte size
+  if (buf.toString("ascii", 36, 40) !== "data") {
+    throw new UnsupportedFormatError("data chunk not at offset 36");
+  }
+  const dataSize = buf.readUInt32LE(40);
+  const headerLen = 44;
+  const audioLen = Math.min(dataSize, buf.length - headerLen);
+  const bytesPerSample = 2;
+  const totalSamples = Math.floor(audioLen / bytesPerSample);
+
+  if (totalSamples === 0) return buf;
+
+  // Threshold: 0 dB = 32768. dB = 20*log10(value/32768). So value = 32768 * 10^(dB/20).
+  const thresholdSample = Math.max(1, Math.round(32768 * Math.pow(10, thresholdDb / 20)));
+
+  // Scan backwards for last sample above threshold
+  let lastSignificant = -1;
+  for (let i = totalSamples - 1; i >= 0; i--) {
+    const s = buf.readInt16LE(headerLen + i * bytesPerSample);
+    if (Math.abs(s) >= thresholdSample) {
+      lastSignificant = i;
+      break;
+    }
+  }
+
+  const tailSamples = Math.round((tailMs * sampleRate) / 1000);
+  const minSamples = Math.round((100 * sampleRate) / 1000); // 100ms minimum
+  let keepSamples;
+
+  if (lastSignificant === -1) {
+    // File is entirely below threshold — keep 100ms and warn (handled by caller stderr)
+    keepSamples = Math.min(minSamples, totalSamples);
+  } else {
+    keepSamples = Math.min(totalSamples, lastSignificant + 1 + tailSamples);
+  }
+
+  if (keepSamples === totalSamples) return buf; // no-op
+
+  const newDataSize = keepSamples * bytesPerSample;
+  const newHeader = Buffer.from(buf.slice(0, headerLen));
+  newHeader.writeUInt32LE(36 + newDataSize, 4);   // RIFF chunk size
+  newHeader.writeUInt32LE(newDataSize, 40);       // data subchunk size
+  const newAudio = buf.slice(headerLen, headerLen + newDataSize);
+  return Buffer.concat([newHeader, newAudio]);
+}
+
+function applyAutoTrim(paths, flags) {
+  if (flags["no-trim-silence"]) return;
+  const thresholdDb = parseFloat(flags["silence-threshold-db"] || "-60");
+  const tailMs = parseInt(flags["silence-tail-ms"] || "50", 10);
+  for (const path of paths) {
+    let buf;
+    try {
+      buf = readFileSync(path);
+    } catch { continue; }
+    let trimmed;
+    try {
+      trimmed = trimTrailingSilence(buf, { thresholdDb, tailMs });
+    } catch (e) {
+      if (e instanceof UnsupportedFormatError) {
+        process.stderr.write(`trim-silence skipped for ${path}: ${e.message}\n`);
+      }
+      continue;
+    }
+    if (trimmed.length !== buf.length) {
+      writeFileSync(path, trimmed);
+      process.stdout.write(`TRIMMED: ${path} (${buf.length} → ${trimmed.length} bytes)\n`);
+    }
+  }
+}
+
 // ---- Output filename resolution -----------------------------------------
 
 function defaultOutputPath(index = 0) {
@@ -305,6 +402,7 @@ async function cmdText2Sound(argv) {
       saveAudio(data[i]?.audio, paths[i]);
       process.stdout.write(`SAVED: ${pathToAbs(paths[i])}\n`);
     }
+    applyAutoTrim(paths.map(pathToAbs), flags);
     process.exit(0);
   } catch (e) {
     exitForHttpError(e);
@@ -350,6 +448,7 @@ async function cmdVariation(argv) {
       saveAudio(data[i]?.audio, paths[i]);
       process.stdout.write(`SAVED: ${pathToAbs(paths[i])}\n`);
     }
+    applyAutoTrim(paths.map(pathToAbs), flags);
     process.exit(0);
   } catch (e) {
     exitForHttpError(e);
@@ -375,6 +474,7 @@ async function singleSourceCommand(name, path, argv, buildExtras = () => ({})) {
     const out = resolveOutputPath(flags.output || null, { subcommand: name, index: 0 });
     saveAudio(data?.audio, out);
     process.stdout.write(`SAVED: ${pathToAbs(out)}\n`);
+    applyAutoTrim([pathToAbs(out)], flags);
     process.exit(0);
   } catch (e) {
     exitForHttpError(e);
@@ -436,10 +536,45 @@ async function cmdConversion(argv) {
     const out = resolveOutputPath(flags.output || null, { subcommand: "conversion", index: 0 });
     saveAudio(data?.audio, out);
     process.stdout.write(`SAVED: ${pathToAbs(out)}\n`);
+    applyAutoTrim([pathToAbs(out)], flags);
     process.exit(0);
   } catch (e) {
     exitForHttpError(e);
   }
+}
+
+async function cmdTrimSilence(argv) {
+  const { positional, flags } = parseFlags(argv);
+  const inFile = positional[0];
+  if (!inFile || !existsSync(inFile)) {
+    process.stderr.write(`trim-silence: input file not found: ${inFile}\n`);
+    process.exit(2);
+  }
+  const outFile = flags.output || positional[1] || inFile;
+  const thresholdDb = parseFloat(flags["threshold-db"] || "-60");
+  const tailMs = parseInt(flags["tail-ms"] || "50", 10);
+
+  const buf = readFileSync(inFile);
+  let trimmed;
+  try {
+    trimmed = trimTrailingSilence(buf, { thresholdDb, tailMs });
+  } catch (e) {
+    if (e instanceof UnsupportedFormatError) {
+      process.stderr.write(`trim-silence: ${e.message}\n`);
+      process.exit(8);
+    }
+    throw e;
+  }
+
+  mkdirSync(dirname(outFile), { recursive: true });
+  writeFileSync(outFile, trimmed);
+  process.stdout.write(`SAVED: ${pathToAbs(outFile)}\n`);
+  if (trimmed.length === buf.length) {
+    process.stdout.write(`(no-op: no trailing silence beyond ${thresholdDb} dB threshold)\n`);
+  } else {
+    process.stdout.write(`TRIMMED: ${buf.length} → ${trimmed.length} bytes (threshold ${thresholdDb} dB, tail ${tailMs} ms)\n`);
+  }
+  process.exit(0);
 }
 
 const handlers = {
@@ -452,7 +587,8 @@ const handlers = {
   "mono2stereo": cmdMono2Stereo,
   "looping": cmdLooping,
   "conversion": cmdConversion,
-  "enhance": cmdEnhance
+  "enhance": cmdEnhance,
+  "trim-silence": cmdTrimSilence
 };
 
 // ---- Entry point (only when run as `node varco-sound.mjs ...`) ----------

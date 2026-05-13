@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file. Format foll
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-05-13 — auto-trim trailing silence + /varco-sound:trim command
+
+### Added
+
+- **`/varco-sound:trim <input.wav> [output.wav]`** — new 4th slash command. Trims trailing silence from PCM 16-bit mono WAV files (in-place by default, or to a separate file with the second argument or `--output`). Natural-language tuning of threshold / tail buffer supported. Useful for cleaning external WAVs you didn't generate via VARCO.
+- **`trim-silence` dispatcher subcommand** — 1:1 backing for the slash command. `node varco-sound.mjs trim-silence <input> [--output PATH] [--threshold-db -60] [--tail-ms 50]`. 0 credits, pure local WAV header rewrite.
+- **Auto-trim on every endpoint** — `text2sound` / `variation` / `mono2stereo` / `looping` / `conversion` / `enhance` now automatically apply `trim-silence` to each saved output as the final step. Conservative -60 dBFS threshold + 50 ms tail buffer preserves reverb decay. New `TRIMMED:` stdout line reports byte savings when a trim actually fires.
+- **Per-call overrides** — every endpoint accepts `--no-trim-silence` (opt out), `--silence-threshold-db F` (default -60), `--silence-tail-ms N` (default 50).
+- **Exit code 8** for unsupported WAV format (non-PCM-16-bit-mono) on the `trim-silence` path.
+
+### Why
+
+VARCO `text2sound` and `variation` return a structurally fixed ~10-second WAV regardless of prompt content — short outputs (clicks, blips, single hits) sit at the start with seconds of zero-padded tail. Users had to manually trim every output to get a usable file. The plugin now handles this as the final step of every operation.
+
+### Notes
+
+- Only **trailing** silence is trimmed. Leading silence is untouched — VARCO doesn't front-pad.
+- v0.2.0 supports PCM 16-bit mono WAV only. Stereo / 24-bit / float / MP3 / FLAC return exit 8 with a clear message. Multi-format support is roadmapped for v0.2.1+.
+- All-silence input is preserved at a 100 ms minimum rather than collapsed to an empty WAV.
+- Sibling spec doc: `docs/superpowers/specs/2026-05-13-varco-sound-trim-silence-design.md` in the Night Hunters consumer repo.
+
 ## [0.1.1] - 2026-05-13 — fix API base URL + header name
 
 ### Fixed

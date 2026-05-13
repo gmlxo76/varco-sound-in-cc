@@ -5,15 +5,15 @@
     "url": "https://github.com/gmlxo76"
   },
   "metadata": {
-    "description": "Claude Code plugin that wraps NCSoft VARCO Sound's 6-endpoint REST API as three slash commands with agent-routed dispatch.",
-    "version": "0.1.1"
+    "description": "Claude Code plugin that wraps NCSoft VARCO Sound's 6-endpoint REST API with three primary slash commands + a trim utility, auto-trimming the trailing silence VARCO pads onto every output.",
+    "version": "0.2.0"
   },
   "plugins": [
     {
       "name": "varco-sound",
       "source": "./",
-      "description": "/varco-sound:status, /varco-sound:config, /varco-sound:create — text → sound + 5 transforms (variation / mono2stereo / looping / conversion / enhance) via 3 slash commands.",
-      "version": "0.1.1",
+      "description": "/varco-sound:status, :config, :create, :trim — text → sound + 5 transforms (variation / mono2stereo / looping / conversion / enhance) + auto-trim of VARCO's trailing zero-padding.",
+      "version": "0.2.0",
       "tags": ["varco", "sound", "audio-generation", "claude-code", "ncsoft"],
       "category": "productivity"
     }

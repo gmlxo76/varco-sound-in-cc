@@ -39,13 +39,14 @@ Then restart Claude Code if needed. Default install scope is `user`; pass `--sco
 
 ## Plugin skills
 
-Three user-invoked slash commands:
+Four user-invoked slash commands:
 
 | Command | Purpose |
 |---|---|
 | `/varco-sound:status` | Node / plugin version / API key state / readiness. Does not call VARCO. |
 | `/varco-sound:config` | Save / show / clear API key (or use `VARCO_OPENAPI_KEY` env var). |
-| `/varco-sound:create` | Single command for all sound work. Agent routes 0–2 audio inputs + natural language to 1+ of VARCO's 6 endpoints. |
+| `/varco-sound:create` | Single command for all sound work. Agent routes 0–2 audio inputs + natural language to 1+ of VARCO's 6 endpoints. Auto-trims trailing silence from every output. |
+| `/varco-sound:trim` | Trim trailing silence from any PCM 16-bit mono WAV file. Useful for cleaning external WAVs you didn't generate via VARCO. |
 
 ## First-time setup
 
@@ -101,6 +102,30 @@ export VARCO_OPENAPI_KEY=sk_your_api_key_here
 | 2 | "convert" / "이거처럼" | `conversion` |
 
 Full routing logic, bilingual keyword tables, chaining details, and dispatcher reference: [`skills/create/SKILL.md`](skills/create/SKILL.md).
+
+## Auto-trim of trailing silence (v0.2.0)
+
+VARCO `text2sound` / `variation` return a fixed ~10-second WAV regardless of prompt — short outputs sit at the start with seconds of zero-padded tail. Every endpoint in this plugin now automatically removes that padding as the final step, using a conservative `-60 dBFS` threshold and a `50 ms` tail buffer (so natural reverb decay survives). You'll see an extra `TRIMMED: <oldBytes> → <newBytes>` line on stdout when a trim fires.
+
+Opt out per call:
+```bash
+/varco-sound:create "..." --no-trim-silence    # raw VARCO output
+```
+
+Tune aggressiveness:
+```bash
+# More conservative (preserves longer reverb tails)
+/varco-sound:create "..."  with --silence-threshold-db -70
+
+# More aggressive (tighter clip, may cut quieter tails)
+/varco-sound:create "..."  with --silence-threshold-db -50
+```
+
+Or manually trim an arbitrary WAV file:
+```bash
+/varco-sound:trim path/to/your-recording.wav
+/varco-sound:trim input.wav output.wav    # leave input untouched, write trimmed copy
+```
 
 ## What's intentionally not supported
 

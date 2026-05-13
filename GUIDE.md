@@ -29,7 +29,8 @@ claude plugin install varco-sound@varco-sound-in-cc
 |---|---|
 | `/varco-sound:status` | Node / 플러그인 버전 / API 키 상태 / 사용 준비 여부 점검. 크레딧 안 씀. |
 | `/varco-sound:config` | API 키 등록·확인·삭제. |
-| `/varco-sound:create` | 자연어 + 0~2개 오디오 파일을 받아 VARCO의 6개 엔드포인트 중 하나 이상을 자동으로 골라 호출. **유일한 작업 명령**. |
+| `/varco-sound:create` | 자연어 + 0~2개 오디오 파일을 받아 VARCO의 6개 엔드포인트 중 하나 이상을 자동으로 골라 호출. 출력의 무음 패딩도 자동 제거. **주된 작업 명령**. |
+| `/varco-sound:trim` | 임의의 PCM 16-bit mono WAV에서 trailing silence 제거. VARCO 외부 WAV 정리용. v0.2.0 추가. |
 
 `create` 안에서 에이전트가 사용자 의도와 입력 파일 개수를 보고 `text2sound` / `variation` / `mono2stereo` / `looping` / `conversion` / `enhance` 중 적절한 endpoint를 골라 호출. 사용자는 endpoint 이름을 외울 필요 없음.
 
@@ -173,6 +174,16 @@ export VARCO_OPENAPI_KEY=sk_xxxxxxxxxxxxxxxxxxxx
 
 ---
 
+## 자동 무음 제거 (v0.2.0)
+
+VARCO `text2sound` / `variation` 응답은 prompt가 어떻든 항상 ~10초 고정 길이 WAV이고, 짧은 사운드는 앞에 놓이고 뒤 8~9초는 zero-padded silence입니다. 플러그인이 모든 출력 직후 자동으로 그 무음을 잘라냅니다 (-60 dBFS, 50ms tail). 트림이 실제로 일어나면 `TRIMMED: <bytes> → <bytes>` 한 줄이 추가로 출력됩니다.
+
+- **원본 그대로 받고 싶으면**: 자연어에 "원본 그대로" / "trim 하지마" / "padding 살려" 적으면 SKILL.md가 `--no-trim-silence` 자동 추가
+- **덜 잘라**: "tail 200ms 살려" → `--silence-tail-ms 200`. "더 보수적" → `--silence-threshold-db -70`
+- **더 잘라**: "더 깔끔하게" → `--silence-threshold-db -50` 또는 `-40`
+
+VARCO 안 거친 WAV를 직접 다듬고 싶으면 `/varco-sound:trim path/to/your.wav` 또는 `/varco-sound:trim in.wav out.wav` (입력 보존).
+
 ## 한계 (의도적)
 
 - 이미지/영상 → 사운드 입력 없음 (GUI 전용)
@@ -181,6 +192,7 @@ export VARCO_OPENAPI_KEY=sk_xxxxxxxxxxxxxxxxxxxx
 - 크레딧 잔액 조회 없음 (API에 노출 안 됨)
 - 배치 오케스트레이터(sound-pipeline) 없음 (v0.2 이후로 미룸)
 - 자동 fade / normalize / 포맷 변환 없음 (사용자가 따로 처리)
+- trim-silence는 PCM 16-bit mono WAV만 지원 (v0.2.x). 스테레오 / 24-bit / float / MP3 / FLAC은 exit 8. v0.2.1+에 확장 예정.
 
 ---
 

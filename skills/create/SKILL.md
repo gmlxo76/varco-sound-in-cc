@@ -96,7 +96,29 @@ Chain implementation:
 5. On full success, remove the temp dir.
 6. On any chain step failure, halt the chain and tell the user where the intermediate file is so they can retry from that point.
 
-## Step 5 — Default output paths
+## Step 5 — Auto post-processing (trim trailing silence)
+
+**Default behavior:** every dispatcher endpoint call automatically trims trailing silence from the output WAV(s) before returning. This handles the structural quirk that VARCO `text2sound` / `variation` always return a fixed ~10-second payload — short outputs sit at the start with seconds of zero-padded tail. The trim uses a conservative -60 dBFS threshold and a 50 ms tail buffer so natural reverb decay survives.
+
+You don't need to add anything for this to happen — it's the default.
+
+**Opt out** when the user explicitly wants the raw VARCO output (e.g. "원본 그대로", "padding 살려", "trim 하지 마", "no trim", "raw"):
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/varco-sound.mjs" <subcommand> <args...> --no-trim-silence
+```
+
+**Tune** when the user wants different aggressiveness:
+
+| User intent | Add to dispatcher call |
+|---|---|
+| `덜 잘라` / `더 보수적` / `더 살려` | `--silence-threshold-db -70` (or `--silence-tail-ms 200`) |
+| `더 잘라` / `더 깔끔하게` / `aggressive` | `--silence-threshold-db -50` (or -40) |
+| `reverb tail 200ms 살려` | `--silence-tail-ms 200` |
+
+When a trim happens, the dispatcher prints an extra `TRIMMED: <oldBytes> → <newBytes>` line after the `SAVED:` line — surface that to the user so they see what was cut.
+
+## Step 6 — Default output paths
 
 - If the user said "save to X" or "output X" in the intent → use X.
 - If the user did not specify → `./varco-sounds/<UTC-timestamp>-<n>.wav` (dispatcher default).
@@ -126,6 +148,9 @@ Each is atomic. You call one or more in sequence.
 | `looping` | `<input>` `[--output PATH]` `[--preserve-begin T]` `[--preserve-end T]` |
 | `conversion` | `<source>` `<reference>` `[--output PATH]` `[--ratio F]` `[--enhance]` |
 | `enhance` | `<input>` `[--output PATH]` |
+| `trim-silence` | `<input>` `[--output PATH]` `[--threshold-db F]` `[--tail-ms N]` |
+
+All endpoint subcommands additionally accept `--no-trim-silence`, `--silence-threshold-db F`, `--silence-tail-ms N` for controlling the auto-trim post-processing step (see §5).
 
 Each emits `SAVED: <abs-path>` on success (one line per output file), or stderr + non-zero exit on failure. Exit code legend:
 
@@ -139,6 +164,7 @@ Each emits `SAVED: <abs-path>` on success (one line per output file), or stderr 
 | 5 | server error (500 after retry) |
 | 6 | network error |
 | 7 | malformed response |
+| 8 | unsupported WAV format (trim-silence path) |
 
 ## Cost note
 
