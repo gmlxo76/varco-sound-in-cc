@@ -1,0 +1,13 @@
+varco-sound-in-cc
+Copyright 2026 gmlxo76
+
+Licensed under the Apache License, Version 2.0. See LICENSE for details.
+
+This plugin's architecture and dispatcher conventions follow the pattern
+established by the codex-image-in-cc family of Claude Code plugins
+(https://github.com/gmlxo76/codex-image-in-cc), which is itself a fork
+of KingGyuSuh/codex-image-in-cc. varco-sound-in-cc is not a fork — it
+shares structural conventions only.
+
+VARCO Sound is a product of NC AI (NCSoft). This plugin is an
+independent client; not affiliated with or endorsed by NCSoft.

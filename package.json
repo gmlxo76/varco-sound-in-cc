@@ -1,0 +1,32 @@
+{
+  "name": "varco-sound-in-cc",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Claude Code plugin that wraps NCSoft VARCO Sound's 6-endpoint REST API as three slash commands with agent-routed dispatch.",
+  "license": "Apache-2.0",
+  "author": "gmlxo76",
+  "homepage": "https://github.com/gmlxo76/varco-sound-in-cc#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gmlxo76/varco-sound-in-cc.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gmlxo76/varco-sound-in-cc/issues"
+  },
+  "keywords": [
+    "varco",
+    "sound",
+    "audio-generation",
+    "claude-code",
+    "claude-code-plugin",
+    "ncsoft"
+  ],
+  "scripts": {
+    "status": "node scripts/varco-sound.mjs status",
+    "test": "node --test tests/*.test.mjs",
+    "validate:plugin": "claude plugin validate ."
+  },
+  "engines": {
+    "node": ">=18.18"
+  }
+}

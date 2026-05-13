@@ -1,0 +1,13 @@
+{
+  "name": "varco-sound-in-cc",
+  "owner": "gmlxo76",
+  "description": "VARCO Sound API in Claude Code — text → sound + 5 transforms via 3 slash commands",
+  "plugins": [
+    {
+      "name": "varco-sound",
+      "source": ".",
+      "version": "0.1.0",
+      "description": "/varco-sound:status, /varco-sound:config, /varco-sound:create"
+    }
+  ]
+}
