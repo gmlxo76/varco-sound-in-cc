@@ -311,12 +311,148 @@ async function cmdText2Sound(argv) {
   }
 }
 
+async function cmdVariation(argv) {
+  const { positional, flags } = parseFlags(argv);
+  const inFile = positional[0];
+  if (!inFile || !existsSync(inFile)) {
+    process.stderr.write(`variation: input file not found: ${inFile}\n`);
+    process.exit(2);
+  }
+  const { key } = resolveKey();
+  if (!key) {
+    process.stderr.write("no API key\n");
+    process.exit(1);
+  }
+
+  const body = { source: readAudioAsBase64(inFile) };
+  const num = parseInt(flags["num-sample"] || "1", 10);
+  if (num > 1) body.num_sample = Math.min(5, num);
+  if (flags.strength !== undefined && flags.strength !== true) {
+    body.strength = parseFloat(flags.strength);
+  }
+  if (flags["include-begin"] !== undefined || flags["include-end"] !== undefined) {
+    body.include = {
+      begin: parseFloat(flags["include-begin"] || "0"),
+      end: parseFloat(flags["include-end"] || "0")
+    };
+  }
+
+  try {
+    const data = await callEndpoint("/sound/varco/v1/api/variation", body, {
+      key, fetch: await getFetch()
+    });
+    if (!Array.isArray(data)) {
+      process.stderr.write(`expected array response, got ${typeof data}\n`);
+      process.exit(7);
+    }
+    const paths = resolveOutputPathSeries(flags.output || null, data.length);
+    for (let i = 0; i < data.length; i++) {
+      saveAudio(data[i]?.audio, paths[i]);
+      process.stdout.write(`SAVED: ${pathToAbs(paths[i])}\n`);
+    }
+    process.exit(0);
+  } catch (e) {
+    exitForHttpError(e);
+  }
+}
+
+async function singleSourceCommand(name, path, argv, buildExtras = () => ({})) {
+  const { positional, flags } = parseFlags(argv);
+  const inFile = positional[0];
+  if (!inFile || !existsSync(inFile)) {
+    process.stderr.write(`${name}: input file not found: ${inFile}\n`);
+    process.exit(2);
+  }
+  const { key } = resolveKey();
+  if (!key) {
+    process.stderr.write("no API key\n");
+    process.exit(1);
+  }
+  const body = { source: readAudioAsBase64(inFile), ...buildExtras(flags) };
+
+  try {
+    const data = await callEndpoint(path, body, { key, fetch: await getFetch() });
+    const out = resolveOutputPath(flags.output || null, { subcommand: name, index: 0 });
+    saveAudio(data?.audio, out);
+    process.stdout.write(`SAVED: ${pathToAbs(out)}\n`);
+    process.exit(0);
+  } catch (e) {
+    exitForHttpError(e);
+  }
+}
+
+async function cmdMono2Stereo(argv) {
+  await singleSourceCommand("mono2stereo", "/sound/varco/v1/api/mono2stereo", argv);
+}
+
+async function cmdLooping(argv) {
+  await singleSourceCommand("looping", "/sound/varco/v1/api/looping", argv, (flags) => {
+    if (flags["preserve-begin"] !== undefined || flags["preserve-end"] !== undefined) {
+      return {
+        preserve: {
+          begin: parseFloat(flags["preserve-begin"] || "0"),
+          end: parseFloat(flags["preserve-end"] || "0")
+        }
+      };
+    }
+    return {};
+  });
+}
+
+async function cmdEnhance(argv) {
+  await singleSourceCommand("enhance", "/sound/varco/v1/api/enhance", argv);
+}
+
+async function cmdConversion(argv) {
+  const { positional, flags } = parseFlags(argv);
+  const src = positional[0], ref = positional[1];
+  if (!src || !existsSync(src)) {
+    process.stderr.write(`conversion: source file not found: ${src}\n`);
+    process.exit(2);
+  }
+  if (!ref || !existsSync(ref)) {
+    process.stderr.write(`conversion: reference file not found: ${ref}\n`);
+    process.exit(2);
+  }
+  const { key } = resolveKey();
+  if (!key) {
+    process.stderr.write("no API key\n");
+    process.exit(1);
+  }
+
+  const body = {
+    source: readAudioAsBase64(src),
+    reference: readAudioAsBase64(ref)
+  };
+  if (flags.ratio !== undefined && flags.ratio !== true) {
+    body.ratio = parseFloat(flags.ratio);
+  }
+  if (flags.enhance) body.enhance = true;
+
+  try {
+    const data = await callEndpoint("/sound/varco/v1/api/conversion", body, {
+      key, fetch: await getFetch()
+    });
+    const out = resolveOutputPath(flags.output || null, { subcommand: "conversion", index: 0 });
+    saveAudio(data?.audio, out);
+    process.stdout.write(`SAVED: ${pathToAbs(out)}\n`);
+    process.exit(0);
+  } catch (e) {
+    exitForHttpError(e);
+  }
+}
+
 const handlers = {
   "status": cmdStatus,
   "config-show": cmdConfigShow,
   "config-set": cmdConfigSet,
   "config-clear": cmdConfigClear,
-  "text2sound": cmdText2Sound
+  "text2sound": cmdText2Sound,
+  "variation": cmdVariation,
+  "mono2stereo": cmdMono2Stereo,
+  "looping": cmdLooping,
+  "conversion": cmdConversion,
+  "enhance": cmdEnhance
 };
 
 // ---- Entry point (only when run as `node varco-sound.mjs ...`) ----------

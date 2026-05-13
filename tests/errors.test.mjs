@@ -88,3 +88,110 @@ test("text2sound: 400 → exit 3", () => {
   rmSync(tmp, { recursive: true });
   assert.equal(r.status, 3);
 });
+
+test("variation: posts source + strength + include time-range", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "varco-v-"));
+  const inFile = join(tmp, "in.wav");
+  writeFileSync(inFile, Buffer.from([1, 2, 3, 4]));
+  const fix = fixture(tmp, `
+    export const fixtureFetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      if (typeof body.source !== "string" || body.source.length === 0) throw new Error("no source");
+      if (body.strength !== 1.5) throw new Error("strength missing/wrong: " + body.strength);
+      if (body.include?.begin !== 0.5 || body.include?.end !== 2.0) throw new Error("include wrong");
+      return new Response(JSON.stringify([{ audio: "UklGRg==" }]), { status: 200 });
+    };
+  `);
+  const out = join(tmp, "x.wav");
+  const r = run(["variation", inFile, "--output", out,
+    "--strength", "1.5", "--include-begin", "0.5", "--include-end", "2.0"],
+    { VARCO_OPENAPI_KEY: "sk_xxxxxxxxxxxxxxxxabcd" }, fix);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(out));
+  rmSync(tmp, { recursive: true });
+});
+
+test("mono2stereo: posts source, writes single output", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "varco-m-"));
+  const inFile = join(tmp, "in.wav");
+  writeFileSync(inFile, Buffer.from([1, 2, 3, 4]));
+  const fix = fixture(tmp, `
+    export const fixtureFetch = async (url, opts) => {
+      if (!JSON.parse(opts.body).source) throw new Error("no source");
+      return new Response(JSON.stringify({ audio: "UklGRg==" }), { status: 200 });
+    };
+  `);
+  const out = join(tmp, "x.wav");
+  const r = run(["mono2stereo", inFile, "--output", out],
+    { VARCO_OPENAPI_KEY: "sk_xxxxxxxxxxxxxxxxabcd" }, fix);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(out));
+  rmSync(tmp, { recursive: true });
+});
+
+test("looping: passes preserve.begin and .end", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "varco-l-"));
+  const inFile = join(tmp, "in.wav");
+  writeFileSync(inFile, Buffer.from([1, 2]));
+  const fix = fixture(tmp, `
+    export const fixtureFetch = async (url, opts) => {
+      const b = JSON.parse(opts.body);
+      if (b.preserve?.begin !== 1.5 || b.preserve?.end !== 3.0) throw new Error("preserve wrong");
+      return new Response(JSON.stringify({ audio: "UklGRg==" }), { status: 200 });
+    };
+  `);
+  const out = join(tmp, "x.wav");
+  const r = run(["looping", inFile, "--output", out,
+    "--preserve-begin", "1.5", "--preserve-end", "3.0"],
+    { VARCO_OPENAPI_KEY: "sk_xxxxxxxxxxxxxxxxabcd" }, fix);
+  assert.equal(r.status, 0, r.stderr);
+  rmSync(tmp, { recursive: true });
+});
+
+test("conversion: passes source + reference + ratio + enhance", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "varco-c-"));
+  const src = join(tmp, "src.wav"); writeFileSync(src, Buffer.from([1]));
+  const ref = join(tmp, "ref.wav"); writeFileSync(ref, Buffer.from([2]));
+  const fix = fixture(tmp, `
+    export const fixtureFetch = async (url, opts) => {
+      const b = JSON.parse(opts.body);
+      if (!b.source || !b.reference) throw new Error("inputs missing");
+      if (b.ratio !== 0.8) throw new Error("ratio wrong");
+      if (b.enhance !== true) throw new Error("enhance flag missing");
+      return new Response(JSON.stringify({ audio: "UklGRg==" }), { status: 200 });
+    };
+  `);
+  const out = join(tmp, "o.wav");
+  const r = run(["conversion", src, ref, "--output", out, "--ratio", "0.8", "--enhance"],
+    { VARCO_OPENAPI_KEY: "sk_xxxxxxxxxxxxxxxxabcd" }, fix);
+  assert.equal(r.status, 0, r.stderr);
+  rmSync(tmp, { recursive: true });
+});
+
+test("enhance: writes single output WAV", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "varco-e-"));
+  const inFile = join(tmp, "in.wav");
+  writeFileSync(inFile, Buffer.from([1, 2]));
+  const fix = fixture(tmp, `
+    export const fixtureFetch = async (url, opts) => {
+      if (!JSON.parse(opts.body).source) throw new Error("no source");
+      return new Response(JSON.stringify({ audio: "UklGRg==" }), { status: 200 });
+    };
+  `);
+  const out = join(tmp, "x.wav");
+  const r = run(["enhance", inFile, "--output", out],
+    { VARCO_OPENAPI_KEY: "sk_xxxxxxxxxxxxxxxxabcd" }, fix);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(out));
+  rmSync(tmp, { recursive: true });
+});
+
+test("missing input file → exit 2", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "varco-mis-"));
+  const r = run(["enhance", join(tmp, "nope.wav")],
+    { VARCO_OPENAPI_KEY: "sk_xxxxxxxxxxxxxxxxabcd" });
+  rmSync(tmp, { recursive: true });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /not found/i);
+});
+
