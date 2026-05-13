@@ -11,6 +11,7 @@
 import { mkdirSync, readFileSync, writeFileSync, rmSync, existsSync, chmodSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join, dirname, basename, extname, resolve as pathResolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 function configDir() {
   if (process.env.VARCO_CONFIG_DIR) return process.env.VARCO_CONFIG_DIR;
@@ -81,8 +82,6 @@ async function cmdConfigClear() {
 }
 
 // ---- status -------------------------------------------------------------
-
-import { fileURLToPath } from "node:url";
 
 function pluginVersion() {
   try {
@@ -157,6 +156,53 @@ export function resolveOutputPathSeries(base, count) {
   );
 }
 
+// ---- Arg / flag parsing -------------------------------------------------
+
+export function parseFlags(argv) {
+  const positional = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--")) {
+      const name = a.slice(2);
+      const next = argv[i + 1];
+      if (next === undefined || next.startsWith("--")) {
+        flags[name] = true;
+      } else {
+        flags[name] = next;
+        i++;
+      }
+    } else {
+      positional.push(a);
+    }
+  }
+  return { positional, flags };
+}
+
+// ---- Fetch loader (test fixture support via env var) --------------------
+
+async function getFetch() {
+  if (process.env.VARCO_TEST_FIXTURE) {
+    const url = pathToFileURL(process.env.VARCO_TEST_FIXTURE).href;
+    const mod = await import(url);
+    return mod.fixtureFetch;
+  }
+  return globalThis.fetch;
+}
+
+// ---- Exit code mapping for HTTP errors ----------------------------------
+
+function exitForHttpError(err) {
+  if (!(err instanceof HttpError)) {
+    process.stderr.write(`${err.message}\n`);
+    process.exit(99);
+  }
+  const map = { 401: 2, 403: 2, 400: 3, 422: 4, 500: 5, 0: 6 };
+  const code = map[err.status] ?? 99;
+  process.stderr.write(`HTTP ${err.status}: ${err.body}\n`);
+  process.exit(code);
+}
+
 // ---- HTTP wrapper -------------------------------------------------------
 
 export const BASE_URL = process.env.VARCO_BASE_URL || "https://api.varco.ai";
@@ -224,16 +270,56 @@ Exit codes:
   5 server, 6 network, 7 malformed-response.
 `;
 
+// ---- Endpoint subcommands ----------------------------------------------
+
+async function cmdText2Sound(argv) {
+  const { positional, flags } = parseFlags(argv);
+  const prompt = positional.join(" ").trim();
+  if (!prompt) {
+    process.stderr.write("text2sound: <prompt> required\n");
+    process.exit(2);
+  }
+  const { key } = resolveKey();
+  if (!key) {
+    process.stderr.write("no API key. Run config-set <key> or set VARCO_OPENAPI_KEY.\n");
+    process.exit(1);
+  }
+
+  const numSample = Math.max(1, Math.min(5, parseInt(flags["num-sample"] || "1", 10)));
+  const body = {
+    prompt,
+    num_sample: numSample,
+    version: flags.version || "v1"
+  };
+
+  try {
+    const data = await callEndpoint("/sound/varco/v1/api/text2sound", body, {
+      key, fetch: await getFetch()
+    });
+    if (!Array.isArray(data)) {
+      process.stderr.write(`expected array response, got ${typeof data}\n`);
+      process.exit(7);
+    }
+    const paths = resolveOutputPathSeries(flags.output || null, data.length);
+    for (let i = 0; i < data.length; i++) {
+      saveAudio(data[i]?.audio, paths[i]);
+      process.stdout.write(`SAVED: ${pathToAbs(paths[i])}\n`);
+    }
+    process.exit(0);
+  } catch (e) {
+    exitForHttpError(e);
+  }
+}
+
 const handlers = {
   "status": cmdStatus,
   "config-show": cmdConfigShow,
   "config-set": cmdConfigSet,
-  "config-clear": cmdConfigClear
+  "config-clear": cmdConfigClear,
+  "text2sound": cmdText2Sound
 };
 
 // ---- Entry point (only when run as `node varco-sound.mjs ...`) ----------
-
-import { pathToFileURL } from "node:url";
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 
